@@ -1,4 +1,4 @@
-// app.js - SmartLib Kampus (Ringan tanpa Three.js + Smooth Scroll Reveal + Hybrid Mode)
+// app.js - SmartLib Kampus (Ringan tanpa Three.js + Smooth Scroll Reveal + Rotasi 3D Touch & Mouse)
 
 const API_URL = 'http://localhost:8080/api/buku';
 const API_PEMINJAMAN_URL = 'http://localhost:8080/api/peminjaman';
@@ -196,7 +196,7 @@ async function ambilDataAPI() {
 }
 
 // ==========================================
-// 3. MODAL 3D SHOW BUKU & DAFTAR ISI
+// 3. MODAL 3D SHOW BUKU & DAFTAR ISI (TOUCH + MOUSE)
 // ==========================================
 function tampilkanDetail(kode) {
   const buku = dataBukuLokal.find(b => b.kode.toUpperCase() === kode.toUpperCase());
@@ -249,27 +249,59 @@ function attachFreeRotation3D() {
   currentRotY = -25;
   book3D.style.transform = `rotateX(${currentRotX}deg) rotateY(${currentRotY}deg)`;
 
-  scene.onmousedown = (e) => {
-    if (e.target.closest('.btn-close-modal')) return;
+  let lastTap = 0;
+
+  const mulaiPutar = (clientX, clientY) => {
     isDragging = true;
-    startMouseX = e.clientX;
-    startMouseY = e.clientY;
+    startMouseX = clientX;
+    startMouseY = clientY;
     book3D.style.transition = 'none';
   };
 
-  window.onmousemove = (e) => {
+  const geserPutar = (clientX, clientY) => {
     if (!isDragging) return;
-    currentRotY += (e.clientX - startMouseX) * 0.6;
-    currentRotX -= (e.clientY - startMouseY) * 0.6;
+    currentRotY += (clientX - startMouseX) * 0.6;
+    currentRotX -= (clientY - startMouseY) * 0.6;
+    currentRotX = Math.max(-75, Math.min(75, currentRotX));
     book3D.style.transform = `rotateX(${currentRotX}deg) rotateY(${currentRotY}deg)`;
-    startMouseX = e.clientX;
-    startMouseY = e.clientY;
+    startMouseX = clientX;
+    startMouseY = clientY;
   };
 
-  window.onmouseup = () => {
+  const selesaiPutar = () => {
     isDragging = false;
-    book3D.style.transition = 'transform 0.1s linear';
+    book3D.style.transition = 'transform 0.12s ease-out';
   };
+
+  // Mouse (Laptop / Desktop)
+  scene.onmousedown = (e) => {
+    if (e.target.closest('.btn-close-modal')) return;
+    mulaiPutar(e.clientX, e.clientY);
+  };
+  window.onmousemove = (e) => geserPutar(e.clientX, e.clientY);
+  window.onmouseup = selesaiPutar;
+
+  // Sentuh (Layar HP)
+  scene.ontouchstart = (e) => {
+    if (e.target.closest('.btn-close-modal')) return;
+    const now = Date.now();
+    if (now - lastTap < 300) {
+      toggleBukaBuku(e);
+    }
+    lastTap = now;
+
+    if (e.touches.length === 1) {
+      mulaiPutar(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  };
+
+  scene.ontouchmove = (e) => {
+    if (!isDragging || e.touches.length !== 1) return;
+    e.preventDefault();
+    geserPutar(e.touches[0].clientX, e.touches[0].clientY);
+  };
+
+  scene.ontouchend = selesaiPutar;
 }
 
 function tutupModal() {
