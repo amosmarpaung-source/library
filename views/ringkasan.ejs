@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ringkasan Server SmartLib Kampus (EJS)</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #090d16;
+      color: #f1f5f9;
+      margin: 0;
+      padding: 2rem;
+    }
+    .container {
+      max-width: 900px;
+      margin: auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid #0284c7;
+      padding: 0.35rem 0.85rem;
+      border-radius: 99px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 2rem;
+      color: #38bdf8;
+    }
+    .card p {
+      margin: 0.3rem 0 0;
+      color: #94a3b8;
+      font-size: 0.85rem;
+    }
+    .table-wrapper {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid #1e293b;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #111827;
+    }
+    th, td {
+      padding: 0.85rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid #1e293b;
+      font-size: 0.9rem;
+    }
+    th {
+      background: #1e293b;
+      color: #cbd5e1;
+    }
+    .btn-back {
+      display: inline-block;
+      margin-top: 1.5rem;
+      background: #0284c7;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 0.65rem 1.2rem;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    .btn-back:hover {
+      background: #0369a1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 style="margin:0;">📊 Ringkasan Perpustakaan Kampus</h1>
+        <small style="color:#94a3b8;">Dirender langsung dari server menggunakan View Engine <strong>EJS</strong> pada <%= waktuServer %></small>
+      </div>
+      <span class="badge">Server-Side Rendered</span>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2><%= statistik.totalBuku %></h2>
+        <p>Total Koleksi Buku</p>
+      </div>
+      <div class="card">
+        <h2><%= statistik.bukuTersedia %></h2>
+        <p>Buku Tersedia</p>
+      </div>
+      <div class="card">
+        <h2><%= statistik.bukuDipinjam %></h2>
+        <p>Sedang Dipinjam</p>
+      </div>
+      <div class="card">
+        <h2><%= statistik.totalAnggota %></h2>
+        <p>Mahasiswa Terdaftar</p>
+      </div>
+    </div>
+
+    <h3>🕒 5 Transaksi Peminjaman Terbaru</h3>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Judul Buku</th>
+            <th>Peminjam (NIM)</th>
+            <th>Tanggal Pinjam</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (transaksiTerbaru.length === 0) { %>
+            <tr>
+              <td colspan="5" style="text-align:center; color:#94a3b8;">Belum ada transaksi.</td>
+            </tr>
+          <% } else { %>
+            <% transaksiTerbaru.forEach(trx => { %>
+              <tr>
+                <td><strong><%= trx.id %></strong></td>
+                <td><%= trx.judulBuku %></td>
+                <td><%= trx.nama %> (<%= trx.nim %>)</td>
+                <td><%= trx.tanggalPinjam %></td>
+                <td><%= trx.status %></td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <a href="http://127.0.0.1:5500/index.html" class="btn-back">&larr; Kembali ke Aplikasi Utama</a>
+  </div>
+</body>
+</html>

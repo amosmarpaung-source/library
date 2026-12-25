@@ -4,27 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sistem Perpustakaan Kampus - SmartLib</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <!-- Engine 3D Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
 
   <!-- Navigasi Atas -->
   <header class="navbar">
-    <div class="logo">📚 SmartLib Kampus</div>
+    <div class="logo">SmartLib Kampus</div>
     <nav>
       <a href="#" id="navKatalog" class="active" onclick="bukaTab(event, 'sectionKatalog')">Katalog Buku</a>
       <a href="#" id="navPeminjaman" onclick="bukaTab(event, 'sectionPeminjaman')">Peminjaman</a>
       <a href="#" id="navAnggota" onclick="bukaTab(event, 'sectionAnggota')">Anggota</a>
+      <a href="http://localhost:8080/ringkasan" target="_blank" class="nav-accent">📊 Ringkasan (EJS)</a>
     </nav>
   </header>
 
   <main class="container">
     <!-- TAB 1: KATALOG BUKU -->
     <div id="sectionKatalog" class="tab-content">
-      <section class="search-section">
-        <h2>Koleksi Perpustakaan</h2>
+      <section class="search-section luxury-card">
+        <div class="section-heading-row">
+          <div>
+            <h2>Katalog Koleksi Perpustakaan</h2>
+            <p class="section-subtitle">Telusuri koleksi buku secara instan di lorong rak interaktif 3D.</p>
+          </div>
+        </div>
         <div class="search-box">
-          <input type="text" id="inputCari" placeholder="Cari judul buku atau penulis..." oninput="tanganiAutoSuggest()">
+          <input type="text" id="inputCari" placeholder="Cari judul buku, penulis, atau kode..." oninput="tanganiAutoSuggest()">
           <select id="filterKategori" onchange="filterBuku()">
             <option value="semua">Semua Kategori</option>
             <option value="Pemrograman">Pemrograman</option>
@@ -35,10 +46,10 @@
         <ul id="suggestBox" class="suggest-box"></ul>
       </section>
 
-      <section class="form-section">
+      <section class="form-section luxury-card">
         <h3>Tambah Buku Baru</h3>
         <form id="formTambahBuku" onsubmit="tambahBuku(event)">
-          <input type="text" id="kodeBuku" placeholder="Kode Buku " required>
+          <input type="text" id="kodeBuku" placeholder="Kode Buku (misal: BK-017)" required>
           <input type="text" id="judulBuku" placeholder="Judul Buku" required>
           <input type="text" id="penulisBuku" placeholder="Penulis" required>
           <select id="kategoriBuku" required>
@@ -47,63 +58,331 @@
             <option value="Sistem Informasi">Sistem Informasi</option>
             <option value="Jaringan">Jaringan</option>
           </select>
-          <button type="submit" class="btn-primary">Tambah ke Katalog</button>
+          <button type="submit" class="btn-primary magnetic">Tambah ke Katalog</button>
+
+          <!-- Builder Daftar Isi Interaktif -->
+          <div class="toc-builder-box">
+            <div class="toc-builder-header">
+              <span>📑 <strong>Daftar Isi Buku</strong> <small>(Opsional — kosongkan jika ingin pakai daftar isi otomatis)</small></span>
+              <div class="toc-builder-btns">
+                <button type="button" class="btn-toc-mini btn-toc-auto" onclick="isiTemplateDaftarIsi()">✨ Isi Otomatis 5 Bab</button>
+                <button type="button" class="btn-toc-mini btn-toc-add" onclick="tambahBarisBab()">+ Tambah Bab</button>
+              </div>
+            </div>
+            <div id="containerBarisBab" class="toc-rows-container"></div>
+          </div>
         </form>
       </section>
 
-      <section class="catalog-section">
-        <h3>Daftar Buku Tersedia</h3>
-        <div id="gridKatalog" class="catalog-grid"></div>
+      <!-- LORONG RAK KOLEKSI 3D THREE.JS -->
+      <section class="catalog-section luxury-card">
+        <div class="section-heading-row" style="padding: 0.35rem 0.5rem 0.2rem;">
+          <h3 style="margin-bottom: 0;">🏛️ Lorong Rak Koleksi 3D</h3>
+          <span id="counterBuku3D" class="counter-buku-3d">Memuat lorong...</span>
+        </div>
+
+        <div id="aisle3DContainer" class="aisle-3d-container">
+          <canvas id="library3DCanvas"></canvas>
+
+          <!-- Tooltip Hover Buku -->
+          <div id="hoverBookHUD" class="hover-book-hud" style="display: none;"></div>
+
+          <!-- Slider Navigasi Lorong -->
+          <div class="aisle-hud-controls">
+            <button type="button" class="btn-page" onclick="gerakKameraLorong(-3)">&laquo; Mundur</button>
+            <input type="range" id="aisleDepthSlider" min="0" max="100" value="0" oninput="aturPosisiDariSlider(this.value)">
+            <button type="button" class="btn-page" onclick="gerakKameraLorong(3)">Maju &raquo;</button>
+          </div>
+
+          <!-- Overlay Fokus Buku Melayang Saat Diklik -->
+          <div id="aisleFocusOverlay" class="aisle-focus-overlay">
+            <button type="button" class="btn-close-focus" onclick="tutupFokusLorong()">&times; Kembali ke Lorong</button>
+            <div class="focus-stage-grid">
+              <div class="focus-book-preview">
+                <div class="mini-3d-book-card">
+                  <div class="mini-book-front">
+                    <span id="focusCatBadge" class="shelf-book-cat">KATEGORI</span>
+                    <h3 id="focusTitleCover">Judul Buku</h3>
+                    <div>
+                      <p id="focusAuthorCover">Oleh: Penulis</p>
+                      <small class="mini-brand">SMARTLIB COLLECTION</small>
+                    </div>
+                  </div>
+                  <div class="mini-book-spine"></div>
+                  <div class="mini-book-pages"></div>
+                </div>
+              </div>
+
+              <div class="focus-book-details">
+                <span id="focusStatusBadge" class="shelf-badge badge-tersedia">Tersedia</span>
+                <h2 id="focusBookTitle">Judul Buku</h2>
+                <div class="focus-meta-list">
+                  <div><strong>Kode Buku:</strong> <code id="focusBookCode">BK-001</code></div>
+                  <div><strong>Penulis:</strong> <span id="focusBookAuthor">-</span></div>
+                  <div><strong>Kategori:</strong> <span id="focusBookCategory">-</span></div>
+                  <div><strong>Lokasi Rak:</strong> <span id="focusBookLocation">-</span></div>
+                </div>
+                <div class="focus-action-buttons">
+                  <button type="button" id="btnFocusShow3D" class="btn-action btn-show">🔄 Show 3D 360°</button>
+                  <button type="button" id="btnFocusStatus" class="btn-action btn-status">📌 Pinjam / Status</button>
+                  <button type="button" id="btnFocusHapus" class="btn-action btn-hapus">🗑 Hapus</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="coverflow-nav-bar">
+          <span class="coverflow-hint">🖱️ Putar <strong>Scroll Mouse</strong> atau gunakan panah atas/bawah untuk menyusuri lorong &bull; Klik buku di rak untuk melihat detail</span>
+        </div>
+
         <div id="paginationContainer" class="pagination-container"></div>
       </section>
     </div>
 
+    <!-- TAB 2: TRANSAKSI PEMINJAMAN -->
     <div id="sectionPeminjaman" class="tab-content" style="display: none;">
-      <section>
-        <h2>📋 Fitur Peminjaman Buku</h2>
-        
+      <div class="stats-grid">
+        <div class="stat-card spotlight-card">
+          <div class="stat-icon">📖</div>
+          <div class="stat-info">
+            <h4 id="statTotalDipinjam">0</h4>
+            <p>Buku Sedang Dipinjam</p>
+          </div>
+        </div>
+        <div class="stat-card spotlight-card">
+          <div class="stat-icon">👥</div>
+          <div class="stat-info">
+            <h4 id="statTotalPeminjam">0</h4>
+            <p>Mahasiswa Peminjam Aktif</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="table-section luxury-card">
+        <div class="table-header-box">
+          <h2>Daftar Transaksi Peminjaman Buku</h2>
+          <input type="text" id="inputCariPinjam" placeholder="Cari NIM, Nama, atau Judul Buku..." oninput="ambilDataPeminjaman()" class="input-search-table">
+        </div>
+
+        <div class="table-responsive">
+          <table class="table-peminjaman">
+            <thead>
+              <tr>
+                <th>ID Transaksi</th>
+                <th>Kode Buku</th>
+                <th>Judul Buku</th>
+                <th>Mahasiswa (NIM & Nama)</th>
+                <th>Tanggal Pinjam</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelPeminjamanBody"></tbody>
+          </table>
+        </div>
       </section>
     </div>
 
+    <!-- TAB 3: ANGGOTA -->
     <div id="sectionAnggota" class="tab-content" style="display: none;">
-      <section>
-        <h2>👥 Fitur Manajemen Anggota</h2>
-        <p>Halaman pengelolaan data anggota perpustakaan.</p>
+      <div class="stats-grid">
+        <div class="stat-card spotlight-card">
+          <div class="stat-icon">🎓</div>
+          <div class="stat-info">
+            <h4 id="statTotalAnggota">0</h4>
+            <p>Total Mahasiswa Terdaftar</p>
+          </div>
+        </div>
+        <div class="stat-card spotlight-card">
+          <div class="stat-icon">📚</div>
+          <div class="stat-info">
+            <h4 id="statAnggotaMeminjam">0</h4>
+            <p>Anggota Sedang Meminjam</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="form-section luxury-card">
+        <h3>Daftarkan Anggota Baru</h3>
+        <form id="formTambahAnggota" onsubmit="tambahAnggota(event)">
+          <input type="text" id="nimAnggota" placeholder="NIM (misal: 240121165)" required>
+          <input type="text" id="namaAnggota" placeholder="Nama Lengkap Mahasiswa" required>
+          <select id="prodiAnggota" required>
+            <option value="">Pilih Program Studi</option>
+            <option value="Teknik Informatika">Teknik Informatika</option>
+            <option value="Sistem Informasi">Sistem Informasi</option>
+            <option value="Manajemen Informatika">Manajemen Informatika</option>
+          </select>
+          <input type="number" id="angkatanAnggota" placeholder="Angkatan (2024)" min="2018" max="2030" required>
+          <button type="submit" class="btn-primary magnetic">Simpan Anggota</button>
+        </form>
+      </section>
+
+      <section class="table-section luxury-card">
+        <div class="table-header-box">
+          <h2>Daftar Anggota Perpustakaan</h2>
+          <input type="text" id="inputCariAnggota" placeholder="Cari NIM, Nama, atau Prodi..." oninput="ambilDataAnggota()" class="input-search-table">
+        </div>
+
+        <div class="table-responsive">
+          <table class="table-peminjaman">
+            <thead>
+              <tr>
+                <th>NIM</th>
+                <th>Nama Mahasiswa</th>
+                <th>Program Studi</th>
+                <th>Angkatan</th>
+                <th>Pinjaman Aktif</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelAnggotaBody"></tbody>
+          </table>
+        </div>
       </section>
     </div>
   </main>
 
-  <!-- ==========================================
-       MODAL 360 DERATJAT FREE ROTATION 3D BOOK
-       ========================================== -->
+  <!-- MODAL 3D BUKU -->
   <div id="modalDetail" class="modal-overlay">
     <button class="btn-close-modal" onclick="tutupModal()">&times;</button>
-    
+
     <div class="modal-3d-scene" id="scene3D">
-      <!-- Cahaya Latar Belakang -->
       <div id="modalGlow" class="modal-glow-3d"></div>
-      
-      <!-- Objek Buku 3D -->
-      <div id="modalBook3D" class="book-3d-object">
-        <!-- 6 Sisi Buku untuk Bentuk 3D Realistis -->
-        <div class="face face-front"><img id="bukuCover3D" src="" alt="Cover Depan"></div>
-        <div class="face face-back">
-          <h4 id="bukuJudulBack" style="color:#38bdf8; font-size:1.1rem; margin-bottom:10px;"></h4>
-          <p id="bukuPenulisBack" style="font-size:0.85rem; color:#cbd5e1;"></p>
-          <p id="bukuKategoriBack" style="font-size:0.85rem; color:#cbd5e1; margin-top:10px;"></p>
-          <div style="margin-top:auto; font-size:0.7rem; color:#64748b; text-align:center;">Perpustakaan SmartLib</div>
+
+      <div id="modalBook3D" class="book-3d-object" ondblclick="toggleBukaBuku(event)">
+        <div class="face face-front-wrapper" id="frontCoverWrapper">
+          <div class="face-front-outer">
+            <div class="cover-design">
+              <span class="cover-category" id="bukuKategoriFront">KATEGORI</span>
+              <h2 class="cover-title" id="bukuJudulFront">Judul Buku</h2>
+              <div class="cover-footer">
+                <p class="cover-author" id="bukuPenulisFront">Penulis</p>
+                <small class="cover-brand">PERPUSTAKAAN SMARTLIB</small>
+              </div>
+            </div>
+          </div>
+          <div class="face-front-inner">
+            <div class="inside-cover-content">
+              <h4>SmartLib Kampus</h4>
+              <p>Edisi Koleksi Digital Perpustakaan Kampus</p>
+            </div>
+          </div>
         </div>
-        <div class="face face-left"></div> <!-- Punggung Buku -->
-        <div class="face face-right"></div> <!-- Halaman Kanan -->
-        <div class="face face-top"></div> <!-- Halaman Atas -->
-        <div class="face face-bottom"></div> <!-- Halaman Bawah -->
+
+        <div class="face face-page-leaf page-leaf-1"></div>
+        <div class="face face-page-leaf page-leaf-2"></div>
+        <div class="face face-page-leaf page-leaf-3"></div>
+        <div class="face face-page-leaf page-leaf-4"></div>
+        <div class="face face-page-leaf page-leaf-5"></div>
+
+        <div class="face face-inside-pages">
+          <div class="toc-container">
+            <h4 class="toc-header">📑 DAFTAR ISI</h4>
+            <ul class="toc-list" id="bukuDaftarIsi"></ul>
+          </div>
+        </div>
+
+        <div class="face face-back">
+          <h4 id="bukuJudulBack" style="color:#d4af37; font-size:1.1rem; margin-bottom:10px;"></h4>
+          <p id="bukuPenulisBack" style="font-size:0.85rem; color:#d4d4d8;"></p>
+          <p id="bukuKategoriBack" style="font-size:0.85rem; color:#d4d4d8; margin-top:10px;"></p>
+          <div style="margin-top:auto; font-size:0.7rem; color:#71717a; text-align:center;">Perpustakaan SmartLib</div>
+        </div>
+
+        <div class="face face-left"></div>
+        <div class="face face-right"></div>
+        <div class="face face-top"></div>
+        <div class="face face-bottom"></div>
       </div>
-      
-      <!-- Informasi Melayang -->
+
       <div class="modal-3d-info">
         <h3 id="bukuJudulInfo" style="margin-bottom:0.3rem;"></h3>
-        <p id="bukuKodeInfo" style="color:#94a3b8; font-size:0.9rem;"></p>
-        <div class="drag-hint">🖱️ Klik, tahan, dan geser untuk memutar buku 360°</div>
+        <p id="bukuKodeInfo" style="color:#a1a1aa; font-size:0.9rem;"></p>
+        <div class="drag-hint">🖱️ Geser 360° &nbsp;|&nbsp; 💨 <strong>Double-Click</strong> untuk buka Daftar Isi</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL FORM PEMINJAMAN -->
+  <div id="modalPinjam" class="modal-overlay" onclick="tutupModalPinjamLuar(event)">
+    <div class="modal-box modal-form-animasi">
+      <button class="btn-close-modal" onclick="tutupModalPinjam()" style="color: #71717a; top: 15px; right: 20px;">&times;</button>
+      <h3 style="margin-bottom: 0.5rem; text-align: left;">Form Peminjaman Buku</h3>
+      <p id="infoBukuPinjam" style="margin-bottom: 1.5rem; font-size: 0.9rem; text-align: left;"></p>
+
+      <form id="formPinjamBuku" onsubmit="prosesPinjamBuku(event)">
+        <input type="hidden" id="kodeBukuPinjam">
+        <div style="margin-bottom: 1rem;">
+          <input type="text" id="nimPeminjam" placeholder="NIM Mahasiswa (misal: 240121160)" required style="width: 100%;">
+        </div>
+        <div style="margin-bottom: 1.5rem;">
+          <input type="text" id="namaPeminjam" placeholder="Nama Lengkap Mahasiswa" required style="width: 100%;">
+        </div>
+        <button type="submit" class="btn-primary magnetic" style="width: 100%;">Catat Peminjaman</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL KONFIRMASI HAPUS -->
+  <div id="modalHapus" class="modal-overlay" onclick="tutupModalHapusLuar(event)">
+    <div class="modal-box modal-hapus-animasi">
+      <div class="warning-icon">⚠️</div>
+      <h3 style="margin-bottom: 0.5rem;">Konfirmasi Penghapusan</h3>
+      <p id="teksKonfirmasiHapus" style="font-size: 0.95rem; margin-bottom: 1.5rem; line-height: 1.5;"></p>
+
+      <div class="modal-actions-grid">
+        <button class="btn-cancel" onclick="tutupModalHapus()">Batal</button>
+        <button class="btn-confirm-delete" onclick="eksekusiHapusAPI()">Ya, Hapus Buku</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL INFO BUKU SEDANG DIPINJAM -->
+  <div id="modalInfoDipinjam" class="modal-overlay" onclick="tutupModalInfoDipinjamLuar(event)">
+    <div class="modal-box modal-dipinjam-animasi">
+      <button class="btn-close-modal" onclick="tutupModalInfoDipinjam()" style="color: #71717a; top: 15px; right: 20px;">&times;</button>
+      <div class="dipinjam-icon-wrapper">📌</div>
+      <h3 style="margin-bottom: 0.3rem; font-size: 1.25rem;">Buku Sedang Dipinjam</h3>
+      <p id="teksInfoDipinjam" style="font-size: 0.875rem; margin-bottom: 1.25rem; line-height: 1.5;"></p>
+
+      <div id="boxPeminjamDetail" class="card-detail-peminjam">
+        <p style="text-align:center; grid-column: span 2;">Memuat data peminjam...</p>
+      </div>
+
+      <div class="modal-actions-grid" style="margin-top: 1.5rem;">
+        <button class="btn-cancel" onclick="tutupModalInfoDipinjam()">Tutup</button>
+        <button class="btn-primary" onclick="keTabPeminjaman()">Buka Tab Peminjaman</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KONFIRMASI PENGEMBALIAN -->
+  <div id="modalPengembalian" class="modal-overlay" onclick="tutupModalPengembalianLuar(event)">
+    <div class="modal-box modal-pengembalian-animasi">
+      <div class="pengembalian-icon-wrapper">📦</div>
+      <h3 style="margin-bottom: 0.4rem; font-size: 1.25rem;">Konfirmasi Pengembalian</h3>
+      <p id="teksKonfirmasiPengembalian" style="font-size: 0.9rem; margin-bottom: 1.25rem; line-height: 1.5;"></p>
+
+      <div class="modal-actions-grid">
+        <button class="btn-cancel" onclick="tutupModalPengembalian()">Batal</button>
+        <button class="btn-confirm-return" onclick="eksekusiPengembalianAPI()">Ya, Kembalikan Buku</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SUKSES PEMINJAMAN -->
+  <div id="modalSuksesPinjam" class="modal-overlay" onclick="tutupModalSuksesPinjamLuar(event)">
+    <div class="modal-box modal-sukses-animasi">
+      <div class="sukses-icon-wrapper">✓</div>
+      <h3 style="margin-bottom: 0.4rem; font-size: 1.25rem;">Peminjaman Berhasil</h3>
+      <p id="teksSuksesPinjam" style="font-size: 0.9rem; margin-bottom: 1.25rem; line-height: 1.5;"></p>
+
+      <div class="modal-actions-grid">
+        <button class="btn-cancel" onclick="tutupModalSuksesPinjam()">Tutup</button>
+        <button class="btn-primary" onclick="keTabPeminjamanSukses()">Lihat Tab Peminjaman</button>
       </div>
     </div>
   </div>
