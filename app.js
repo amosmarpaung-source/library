@@ -1,4 +1,4 @@
-// app.js - SmartLib Kampus 3D (Luxury Obsidian Edition + Hybrid Live Server 5500 & Node.js 8080)
+// app.js - SmartLib Kampus 3D (Luxury Obsidian Edition + Showcase 1 per 1 + Hybrid Mode)
 
 const API_URL = 'http://localhost:8080/api/buku';
 const API_PEMINJAMAN_URL = 'http://localhost:8080/api/peminjaman';
@@ -81,12 +81,77 @@ function simpanStorageLokal() {
 }
 
 // ==========================================
-// 1. KATALOG BUKU & ENGINE LORONG 3D
+// 1. SHOWCASE 1 PER 1 & TABEL KELOLA
+// ==========================================
+function renderShowcaseBuku(data) {
+  const track = document.getElementById('bookShowcaseTrack');
+  const counter = document.getElementById('counterShowcase');
+  if (!track) return;
+
+  if (counter) {
+    counter.textContent = `${data.length} Buku`;
+  }
+
+  if (!data || data.length === 0) {
+    track.innerHTML = `<p style="color:#a1a1aa; padding:1rem;">Belum ada buku di koleksi.</p>`;
+    return;
+  }
+
+  track.innerHTML = data.map((buku) => {
+    const isTersedia = buku.status === 'Tersedia';
+    return `
+      <article class="showcase-card">
+        <div>
+          <div class="showcase-card-top">
+            <span class="shelf-book-cat">${buku.kategori}</span>
+            <span class="shelf-badge ${isTersedia ? 'badge-tersedia' : 'badge-dipinjam'}">${buku.status}</span>
+          </div>
+          <h3 style="margin-top:0.85rem;">${buku.judul}</h3>
+          <p class="showcase-card-meta">Oleh: ${buku.penulis}<br>Kode: <strong>${buku.kode}</strong></p>
+        </div>
+        <div class="showcase-card-actions">
+          <button type="button" class="btn-action btn-show" onclick="tampilkanDetail('${buku.kode}')">Show 3D</button>
+          <button type="button" class="btn-action btn-status" onclick="UbahStatusBuku('${buku.kode}')">${isTersedia ? 'Pinjam' : 'Info'}</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function geserShowcase(arah) {
+  const track = document.getElementById('bookShowcaseTrack');
+  if (!track) return;
+  const langkah = Math.max(260, track.clientWidth * 0.78);
+  track.scrollBy({ left: arah * langkah, behavior: 'smooth' });
+}
+
+function renderTabelKelolaBuku(data) {
+  const tbody = document.getElementById('tabelKelolaBukuBody');
+  if (!tbody) return;
+  tbody.innerHTML = data.length ? data.map((b) => `
+    <tr>
+      <td><code>${b.kode}</code></td>
+      <td><strong>${b.judul}</strong></td>
+      <td>${b.penulis}</td>
+      <td>${b.kategori}</td>
+      <td><span class="shelf-badge ${b.status === 'Tersedia' ? 'badge-tersedia' : 'badge-dipinjam'}">${b.status}</span></td>
+      <td>
+        <button type="button" class="btn-action btn-show" style="padding:0.35rem 0.65rem;" onclick="tampilkanDetail('${b.kode}')">3D</button>
+        <button type="button" class="btn-action btn-hapus" style="padding:0.35rem 0.65rem;" onclick="hapusBuku('${b.kode}')">Hapus</button>
+      </td>
+    </tr>
+  `).join('') : `<tr><td colspan="6" style="text-align:center; color:#71717a; padding:1.5rem;">Tidak ada buku ditemukan.</td></tr>`;
+}
+
+// ==========================================
+// 2. KATALOG BUKU & ENGINE LORONG 3D
 // ==========================================
 async function ambilDataAPI(page = 1) {
   halamanSaatIni = page;
-  const kategori = document.getElementById('filterKategori').value;
-  const search = document.getElementById('inputCari').value.trim().toLowerCase();
+  const kategoriEl = document.getElementById('filterKategori');
+  const searchEl = document.getElementById('inputCari');
+  const kategori = kategoriEl ? kategoriEl.value : 'semua';
+  const search = searchEl ? searchEl.value.trim().toLowerCase() : '';
 
   try {
     const controller = new AbortController();
@@ -191,6 +256,7 @@ function inisialisasiLorongThreeJS() {
     if (!container || !renderer3D || !camera3D) return;
     const w = container.clientWidth;
     const h = container.clientHeight;
+    if (w === 0 || h === 0) return;
     camera3D.aspect = w / h;
     camera3D.updateProjectionMatrix();
     renderer3D.setSize(w, h);
@@ -287,6 +353,9 @@ function buatTeksturSampulBuku3D(buku, indexWarna = 0) {
 }
 
 function renderKatalog(data) {
+  renderShowcaseBuku(data);
+  renderTabelKelolaBuku(data);
+
   const counterEl = document.getElementById('counterBuku3D');
   if (!is3DInitialized) inisialisasiLorongThreeJS();
   if (!aisleGroup) return;
@@ -511,6 +580,7 @@ function tutupFokusLorong() {
 
 function renderPagination(totalPages, currentPage) {
   const container = document.getElementById('paginationContainer');
+  if (!container) return;
   container.innerHTML = '';
   if (totalPages <= 1) return;
 
@@ -538,7 +608,7 @@ function renderPagination(totalPages, currentPage) {
 }
 
 // ==========================================
-// 2. MODAL 3D SHOW BUKU & DAFTAR ISI
+// 3. MODAL 3D SHOW BUKU & DAFTAR ISI
 // ==========================================
 function tampilkanDetail(kode) {
   const buku = dataBukuLokal.find(b => b.kode.toUpperCase() === kode.toUpperCase());
@@ -623,7 +693,7 @@ function tutupModal() {
 }
 
 // ==========================================
-// 3. BUILDER DAFTAR ISI & TAMBAH BUKU
+// 4. BUILDER DAFTAR ISI & TAMBAH BUKU
 // ==========================================
 function tambahBarisBab(judulDefault = '', halDefault = '') {
   const container = document.getElementById('containerBarisBab');
@@ -702,7 +772,7 @@ async function tambahBuku(event) {
 }
 
 // ==========================================
-// 4. PEMINJAMAN, PENGEMBALIAN & HAPUS
+// 5. PEMINJAMAN, PENGEMBALIAN & HAPUS
 // ==========================================
 async function UbahStatusBuku(kode) {
   const buku = dataBukuLokal.find(b => b.kode.toUpperCase() === kode.toUpperCase());
@@ -841,8 +911,10 @@ function renderTabelPeminjaman(data) {
 
 function updateStatistikPeminjaman(data) {
   const aktif = data.filter(d => d.status === 'Aktif');
-  document.getElementById('statTotalDipinjam').textContent = aktif.length;
-  document.getElementById('statTotalPeminjam').textContent = new Set(aktif.map(d => d.nim)).size;
+  const el1 = document.getElementById('statTotalDipinjam');
+  const el2 = document.getElementById('statTotalPeminjam');
+  if (el1) el1.textContent = aktif.length;
+  if (el2) el2.textContent = new Set(aktif.map(d => d.nim)).size;
 }
 
 function kembalikanBuku(idTransaksi, judulBuku) {
@@ -896,7 +968,7 @@ async function eksekusiHapusAPI() {
 }
 
 // ==========================================
-// 5. SEARCH, FILTER, TAB & ANGGOTA
+// 6. SEARCH, FILTER, TAB & ANGGOTA
 // ==========================================
 function tanganiAutoSuggest() {
   clearTimeout(debounceTimer);
@@ -931,6 +1003,7 @@ function bukaTab(event, idSection) {
   event.currentTarget.classList.add('active');
   if (idSection === 'sectionPeminjaman') ambilDataPeminjaman();
   else if (idSection === 'sectionAnggota') ambilDataAnggota();
+  else if (idSection === 'sectionKelola') renderTabelKelolaBuku(dataBukuLokal);
 }
 
 async function ambilDataAnggota() {
@@ -1009,7 +1082,7 @@ async function hapusAnggota(nim, nama) {
 }
 
 // ==========================================
-// 6. WEBSOCKET & MICRO-INTERACTIONS
+// 7. WEBSOCKET & MICRO-INTERACTIONS
 // ==========================================
 function inisialisasiWebSocket() {
   try {
@@ -1023,13 +1096,11 @@ function inisialisasiWebSocket() {
 }
 
 function inisialisasiMicroInteractions() {
-  // Sticky header shrink
   const navbar = document.querySelector('.navbar');
   window.addEventListener('scroll', () => {
     if (navbar) navbar.classList.toggle('scrolled', window.scrollY > 30);
   });
 
-  // Spotlight pada kartu statistik
   document.querySelectorAll('.spotlight-card').forEach((card) => {
     card.addEventListener('mousemove', (e) => {
       const rect = card.getBoundingClientRect();
@@ -1038,7 +1109,6 @@ function inisialisasiMicroInteractions() {
     });
   });
 
-  // Magnetic button halus
   document.querySelectorAll('.magnetic').forEach((btn) => {
     btn.addEventListener('mousemove', (e) => {
       const rect = btn.getBoundingClientRect();
