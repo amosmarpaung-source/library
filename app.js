@@ -1,4 +1,4 @@
-// app.js - SmartLib Kampus 3D (Luxury Obsidian Edition + Vertical Scroll Reveal + Hybrid Mode)
+// app.js - SmartLib Kampus (Ringan tanpa Three.js + Smooth Scroll Reveal + Hybrid Mode)
 
 const API_URL = 'http://localhost:8080/api/buku';
 const API_PEMINJAMAN_URL = 'http://localhost:8080/api/peminjaman';
@@ -28,33 +28,21 @@ const DATA_BUKU_DEFAULT = [
 ];
 
 let modeOfflineLokal = false;
-let halamanSaatIni = 1;
-const jumlahPerHalaman = 36;
 let dataBukuLokal = [];
 let dataPeminjamanLokal = [];
 let dataAnggotaLokal = [];
 let kodeBukuDihapus = null;
 let idTransaksiDikembalikan = null;
 let debounceTimer;
-
-let scene3D, camera3D, renderer3D, raycaster3D, mouse3D;
-let aisleGroup, booksMeshes = [];
-let targetCamZ = 6.5;
-let currentCamZ = 6.5;
-let minCamZ = -18;
-let maxCamZ = 6.5;
-let targetLookX = 0;
-let hoveredBookMesh = null;
-let is3DInitialized = false;
+let observerBuku = null;
 
 let isDragging = false;
 let startMouseX, startMouseY;
 let currentRotX = -15;
 let currentRotY = -25;
-let observerBuku = null;
 
 // ==========================================
-// 0. HELPER PENYIMPANAN LOKAL
+// 0. PENYIMPANAN LOKAL
 // ==========================================
 function muatStorageLokal() {
   const savedBuku = localStorage.getItem(STORAGE_BUKU_KEY);
@@ -82,37 +70,44 @@ function simpanStorageLokal() {
 }
 
 // ==========================================
-// 1. SHOWCASE VERTIKAL & ANIMASI SCROLL
+// 1. SHOWCASE BUKU + ANIMASI SCROLL HALUS
 // ==========================================
 function renderShowcaseBuku(data) {
   const track = document.getElementById('bookShowcaseTrack');
   const counter = document.getElementById('counterShowcase');
   if (!track) return;
 
-  if (counter) {
-    counter.textContent = `${data.length} Buku`;
-  }
+  if (counter) counter.textContent = `${data.length} Buku`;
 
   if (!data || data.length === 0) {
     track.innerHTML = `<p style="color:#a1a1aa; padding:1rem;">Belum ada buku di koleksi.</p>`;
     return;
   }
 
-  track.innerHTML = data.map((buku) => {
+  track.innerHTML = data.map((buku, idx) => {
     const isTersedia = buku.status === 'Tersedia';
+    const temaIdx = idx % 4;
     return `
       <article class="showcase-card">
-        <div>
-          <div class="showcase-card-top">
-            <span class="shelf-book-cat">${buku.kategori}</span>
-            <span class="shelf-badge ${isTersedia ? 'badge-tersedia' : 'badge-dipinjam'}">${buku.status}</span>
-          </div>
-          <h3 style="margin-top:0.85rem;">${buku.judul}</h3>
-          <p class="showcase-card-meta">Oleh: ${buku.penulis}<br>Kode: <strong>${buku.kode}</strong></p>
+        <div class="book-cover-visual cover-theme-${temaIdx}" onclick="tampilkanDetail('${buku.kode}')">
+          <span class="book-cover-cat">${buku.kategori}</span>
+          <div class="book-cover-title">${buku.judul}</div>
+          <div class="book-cover-footer">${buku.penulis}</div>
         </div>
-        <div class="showcase-card-actions">
-          <button type="button" class="btn-action btn-show" onclick="tampilkanDetail('${buku.kode}')">Show 3D</button>
-          <button type="button" class="btn-action btn-status" onclick="UbahStatusBuku('${buku.kode}')">${isTersedia ? 'Pinjam' : 'Info'}</button>
+
+        <div class="showcase-info">
+          <div>
+            <div class="showcase-card-top">
+              <span class="shelf-book-cat">${buku.kategori}</span>
+              <span class="shelf-badge ${isTersedia ? 'badge-tersedia' : 'badge-dipinjam'}">${buku.status}</span>
+            </div>
+            <h3 style="margin-top:0.55rem;">${buku.judul}</h3>
+            <p class="showcase-card-meta">Oleh: ${buku.penulis}<br>Kode: <strong>${buku.kode}</strong></p>
+          </div>
+          <div class="showcase-card-actions">
+            <button type="button" class="btn-action btn-show" onclick="tampilkanDetail('${buku.kode}')">Show 3D</button>
+            <button type="button" class="btn-action btn-status" onclick="UbahStatusBuku('${buku.kode}')">${isTersedia ? 'Pinjam' : 'Info'}</button>
+          </div>
         </div>
       </article>
     `;
@@ -136,17 +131,11 @@ function inisialisasiAnimasiScrollBuku() {
       }
     });
   }, {
-    threshold: 0.15
+    threshold: 0.12,
+    rootMargin: '0px 0px -20px 0px'
   });
 
   cards.forEach((card) => observerBuku.observe(card));
-}
-
-function geserShowcase(arah) {
-  const track = document.getElementById('bookShowcaseTrack');
-  if (!track) return;
-  const langkah = Math.max(260, track.clientWidth * 0.78);
-  track.scrollBy({ left: arah * langkah, behavior: 'smooth' });
 }
 
 function renderTabelKelolaBuku(data) {
@@ -168,10 +157,9 @@ function renderTabelKelolaBuku(data) {
 }
 
 // ==========================================
-// 2. KATALOG BUKU & ENGINE LORONG 3D
+// 2. AMBIL DATA BUKU (HYBRID)
 // ==========================================
-async function ambilDataAPI(page = 1) {
-  halamanSaatIni = page;
+async function ambilDataAPI() {
   const kategoriEl = document.getElementById('filterKategori');
   const searchEl = document.getElementById('inputCari');
   const kategori = kategoriEl ? kategoriEl.value : 'semua';
@@ -180,7 +168,7 @@ async function ambilDataAPI(page = 1) {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 900);
-    const url = `${API_URL}?page=${page}&limit=${jumlahPerHalaman}&kategori=${encodeURIComponent(kategori)}&search=${encodeURIComponent(search)}`;
+    const url = `${API_URL}?page=1&limit=100&kategori=${encodeURIComponent(kategori)}&search=${encodeURIComponent(search)}`;
     const response = await fetch(url, { signal: controller.signal });
     clearTimeout(timeoutId);
 
@@ -188,8 +176,8 @@ async function ambilDataAPI(page = 1) {
       modeOfflineLokal = false;
       const result = await response.json();
       dataBukuLokal = result.data;
-      renderKatalog(result.data);
-      renderPagination(result.totalPages, result.currentPage);
+      renderShowcaseBuku(result.data);
+      renderTabelKelolaBuku(result.data);
       return;
     }
   } catch (error) {
@@ -203,432 +191,8 @@ async function ambilDataAPI(page = 1) {
     return cocokKat && cocokCari;
   });
 
-  const totalPages = Math.max(1, Math.ceil(hasilFilter.length / jumlahPerHalaman));
-  const start = (page - 1) * jumlahPerHalaman;
-  const pagedData = hasilFilter.slice(start, start + jumlahPerHalaman);
-
-  renderKatalog(pagedData);
-  renderPagination(totalPages, page);
-}
-
-function inisialisasiLorongThreeJS() {
-  const container = document.getElementById('aisle3DContainer');
-  const canvas = document.getElementById('library3DCanvas');
-  if (!container || !canvas || typeof THREE === 'undefined') return;
-
-  scene3D = new THREE.Scene();
-  scene3D.background = new THREE.Color(0x09090b);
-  scene3D.fog = new THREE.FogExp2(0x09090b, 0.032);
-
-  const width = container.clientWidth || 960;
-  const height = container.clientHeight || 520;
-
-  camera3D = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
-  camera3D.position.set(0, 1.9, currentCamZ);
-
-  renderer3D = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer3D.setSize(width, height);
-  renderer3D.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-  const ambientLight = new THREE.AmbientLight(0xd4d4d8, 0.85);
-  scene3D.add(ambientLight);
-
-  const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x18181b, 0.7);
-  scene3D.add(hemiLight);
-
-  aisleGroup = new THREE.Group();
-  scene3D.add(aisleGroup);
-
-  raycaster3D = new THREE.Raycaster();
-  mouse3D = new THREE.Vector2(-99, -99);
-
-  container.addEventListener('wheel', (e) => {
-    const overlay = document.getElementById('aisleFocusOverlay');
-    if (overlay && overlay.classList.contains('active')) return;
-    e.preventDefault();
-    targetCamZ -= e.deltaY * 0.015;
-    targetCamZ = Math.max(minCamZ, Math.min(maxCamZ, targetCamZ));
-    perbaruiSliderDariKamera();
-  }, { passive: false });
-
-  canvas.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    mouse3D.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    mouse3D.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    targetLookX = mouse3D.x * 0.7;
-
-    const hud = document.getElementById('hoverBookHUD');
-    if (hud && hoveredBookMesh) {
-      hud.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 16))}px`;
-      hud.style.top = `${Math.min(rect.height - 90, Math.max(12, e.clientY - rect.top + 16))}px`;
-    }
-  });
-
-  canvas.addEventListener('mouseleave', () => {
-    hoveredBookMesh = null;
-    const hud = document.getElementById('hoverBookHUD');
-    if (hud) hud.style.display = 'none';
-  });
-
-  canvas.addEventListener('click', () => {
-    if (hoveredBookMesh && hoveredBookMesh.userData && hoveredBookMesh.userData.buku) {
-      bukaFokusBukuLorong(hoveredBookMesh.userData.buku, hoveredBookMesh.userData.lokasiRak);
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    if (!container || !renderer3D || !camera3D) return;
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (w === 0 || h === 0) return;
-    camera3D.aspect = w / h;
-    camera3D.updateProjectionMatrix();
-    renderer3D.setSize(w, h);
-  });
-
-  is3DInitialized = true;
-  animasiLoopLorong3D();
-}
-
-function buatTeksturLantaiUbin() {
-  const cvs = document.createElement('canvas');
-  cvs.width = 256;
-  cvs.height = 256;
-  const ctx = cvs.getContext('2d');
-
-  ctx.fillStyle = '#111114';
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#1c1c21';
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillRect(128, 128, 128, 128);
-
-  const tex = new THREE.CanvasTexture(cvs);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(7, 28);
-  return tex;
-}
-
-function buatTeksturSampulBuku3D(buku, indexWarna = 0) {
-  const cvs = document.createElement('canvas');
-  cvs.width = 256;
-  cvs.height = 384;
-  const ctx = cvs.getContext('2d');
-
-  const palet = [
-    ['#18181b', '#27272a', '#d4af37'],
-    ['#141e26', '#1f2e3a', '#e2c15b'],
-    ['#1b1918', '#2c2623', '#f59e0b'],
-    ['#171717', '#262626', '#f4f4f5'],
-    ['#141b18', '#1f2b26', '#d4af37']
-  ];
-  const tema = palet[indexWarna % palet.length];
-
-  const grad = ctx.createLinearGradient(0, 0, 256, 384);
-  grad.addColorStop(0, tema[0]);
-  grad.addColorStop(1, tema[1]);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 384);
-
-  ctx.fillStyle = tema[2];
-  ctx.fillRect(0, 0, 256, 10);
-
-  ctx.fillStyle = 'rgba(212, 175, 55, 0.16)';
-  ctx.fillRect(18, 28, 160, 26);
-  ctx.fillStyle = '#d4af37';
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText(buku.kategori.toUpperCase(), 26, 45);
-
-  ctx.fillStyle = buku.status === 'Tersedia' ? '#34d399' : '#f87171';
-  ctx.beginPath();
-  ctx.arc(228, 41, 7, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#f4f4f5';
-  ctx.font = 'bold 23px sans-serif';
-  const words = buku.judul.split(' ');
-  let line = '';
-  let y = 98;
-  for (let n = 0; n < words.length; n++) {
-    const testLine = line + words[n] + ' ';
-    if (ctx.measureText(testLine).width > 215 && n > 0) {
-      ctx.fillText(line, 18, y);
-      line = words[n] + ' ';
-      y += 30;
-      if (y > 250) break;
-    } else {
-      line = testLine;
-    }
-  }
-  ctx.fillText(line, 18, y);
-
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(0, 305, 256, 79);
-
-  ctx.fillStyle = '#d4d4d8';
-  ctx.font = '15px sans-serif';
-  ctx.fillText(`Oleh: ${buku.penulis.substring(0, 22)}`, 18, 334);
-
-  ctx.fillStyle = '#d4af37';
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText(`${buku.kode} • SMARTLIB`, 18, 360);
-
-  return new THREE.CanvasTexture(cvs);
-}
-
-function renderKatalog(data) {
-  renderShowcaseBuku(data);
-  renderTabelKelolaBuku(data);
-
-  const counterEl = document.getElementById('counterBuku3D');
-  if (!is3DInitialized) inisialisasiLorongThreeJS();
-  if (!aisleGroup) return;
-
-  while (aisleGroup.children.length > 0) {
-    aisleGroup.remove(aisleGroup.children[0]);
-  }
-  booksMeshes = [];
-  hoveredBookMesh = null;
-
-  if (!data || data.length === 0) {
-    if (counterEl) counterEl.textContent = '0 Buku di Lorong';
-    return;
-  }
-
-  if (counterEl) {
-    counterEl.textContent = `${data.length} Buku Tersusun ${modeOfflineLokal ? '(Mode Lokal)' : '(Live MySQL)'}`;
-  }
-
-  const jumlahSegmen = Math.max(4, Math.ceil(data.length / 8) + 2);
-  const panjangLorong = jumlahSegmen * 4.2;
-  minCamZ = -(panjangLorong - 10);
-  maxCamZ = 6.5;
-  targetCamZ = 6.5;
-  currentCamZ = 6.5;
-  perbaruiSliderDariKamera();
-
-  const floorMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.5, panjangLorong + 16),
-    new THREE.MeshStandardMaterial({ map: buatTeksturLantaiUbin(), roughness: 0.35, metalness: 0.25 })
-  );
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.position.set(0, 0, -panjangLorong / 2 + 4);
-  aisleGroup.add(floorMesh);
-
-  const ceilMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.5, panjangLorong + 16),
-    new THREE.MeshBasicMaterial({ color: 0x0f0f12 })
-  );
-  ceilMesh.rotation.x = Math.PI / 2;
-  ceilMesh.position.set(0, 4.3, -panjangLorong / 2 + 4);
-  aisleGroup.add(ceilMesh);
-
-  const lampGeo = new THREE.BoxGeometry(1.1, 0.06, 2.0);
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
-
-  for (let i = 0; i < jumlahSegmen; i++) {
-    const zPos = 3 - i * 4.2;
-    const lampMesh = new THREE.Mesh(lampGeo, lampMat);
-    lampMesh.position.set(0, 4.25, zPos);
-    aisleGroup.add(lampMesh);
-
-    const pointLight = new THREE.PointLight(0xfde68a, 0.6, 9);
-    pointLight.position.set(0, 3.7, zPos);
-    aisleGroup.add(pointLight);
-  }
-
-  const rackMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.35 });
-  const headerGoldMat = new THREE.MeshBasicMaterial({ color: 0xd4af37 });
-  const shelfYLevels = [0.65, 1.55, 2.45, 3.30];
-
-  for (let s = 0; s < jumlahSegmen; s++) {
-    const zCenter = 2.0 - s * 4.2;
-    [-1, 1].forEach((side) => {
-      const xWall = side * 2.85;
-      const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.15, 4.0, 4.1), rackMat);
-      backPanel.position.set(xWall, 2.0, zCenter);
-      aisleGroup.add(backPanel);
-
-      const topBanner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 4.1), headerGoldMat);
-      topBanner.position.set(xWall - side * 0.1, 3.9, zCenter);
-      aisleGroup.add(topBanner);
-
-      shelfYLevels.forEach((yShelf) => {
-        const board = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.07, 4.1), rackMat);
-        board.position.set(xWall - side * 0.28, yShelf, zCenter);
-        aisleGroup.add(board);
-      });
-    });
-  }
-
-  const pageMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.7 });
-  const spineMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.4 });
-
-  const tampilanRakList = [];
-  const targetSlotMinimal = Math.max(data.length, 32);
-  for (let i = 0; i < targetSlotMinimal; i++) {
-    tampilanRakList.push(data[i % data.length]);
-  }
-
-  tampilanRakList.forEach((buku, idx) => {
-    const side = idx % 2 === 0 ? -1 : 1;
-    const slotInSide = Math.floor(idx / 2);
-    const shelfRow = slotInSide % 4;
-    const colAlongZ = Math.floor(slotInSide / 4);
-
-    const xPos = side * 2.52;
-    const yPos = shelfYLevels[shelfRow] + 0.40;
-    const zPos = 3.5 - colAlongZ * 0.92;
-
-    const frontMat = new THREE.MeshStandardMaterial({ map: buatTeksturSampulBuku3D(buku, idx), roughness: 0.35 });
-    const backMat = new THREE.MeshStandardMaterial({ color: 0x111114 });
-
-    const materials = [
-      side === -1 ? frontMat : pageMat,
-      side === 1 ? frontMat : pageMat,
-      pageMat,
-      pageMat,
-      spineMat,
-      backMat
-    ];
-
-    const bookMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.72, 0.52), materials);
-    bookMesh.position.set(xPos, yPos, zPos);
-    bookMesh.rotation.y = side === -1 ? 0.48 : -0.48;
-
-    bookMesh.userData = {
-      buku,
-      baseX: xPos,
-      baseY: yPos,
-      baseRotY: bookMesh.rotation.y,
-      side,
-      lokasiRak: `${side === -1 ? 'Rak Kiri' : 'Rak Kanan'} • Tingkat ${shelfRow + 1} (Baris ${colAlongZ + 1})`
-    };
-
-    aisleGroup.add(bookMesh);
-    booksMeshes.push(bookMesh);
-  });
-}
-
-function animasiLoopLorong3D() {
-  requestAnimationFrame(animasiLoopLorong3D);
-  if (!renderer3D || !scene3D || !camera3D) return;
-
-  currentCamZ += (targetCamZ - currentCamZ) * 0.08;
-  camera3D.position.z = currentCamZ;
-  camera3D.lookAt(targetLookX, 1.85, currentCamZ - 8);
-
-  const overlay = document.getElementById('aisleFocusOverlay');
-  const isOverlayClosed = !overlay || !overlay.classList.contains('active');
-
-  if (isOverlayClosed && booksMeshes.length > 0) {
-    raycaster3D.setFromCamera(mouse3D, camera3D);
-    const intersects = raycaster3D.intersectObjects(booksMeshes);
-    const hud = document.getElementById('hoverBookHUD');
-    const canvas = document.getElementById('library3DCanvas');
-
-    if (intersects.length > 0) {
-      const hit = intersects[0].object;
-      hoveredBookMesh = hit;
-      if (canvas) canvas.style.cursor = 'pointer';
-      if (hud) {
-        const b = hit.userData.buku;
-        hud.style.display = 'block';
-        hud.innerHTML = `<strong>${b.judul}</strong><span>${b.kode} &bull; ${b.status}</span><br><small style="color:#a1a1aa;">Klik untuk menarik buku</small>`;
-      }
-    } else {
-      hoveredBookMesh = null;
-      if (canvas) canvas.style.cursor = 'grab';
-      if (hud) hud.style.display = 'none';
-    }
-  }
-
-  booksMeshes.forEach((mesh) => {
-    const isHovered = mesh === hoveredBookMesh;
-    const targetX = mesh.userData.baseX - (isHovered ? mesh.userData.side * 0.38 : 0);
-    const targetScale = isHovered ? 1.2 : 1.0;
-    const targetRotY = isHovered ? (mesh.userData.side === -1 ? 1.2 : -1.2) : mesh.userData.baseRotY;
-
-    mesh.position.x += (targetX - mesh.position.x) * 0.14;
-    mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.14);
-    mesh.rotation.y += (targetRotY - mesh.rotation.y) * 0.14;
-  });
-
-  renderer3D.render(scene3D, camera3D);
-}
-
-function gerakKameraLorong(deltaZ) {
-  targetCamZ = Math.max(minCamZ, Math.min(maxCamZ, targetCamZ - deltaZ));
-  perbaruiSliderDariKamera();
-}
-
-function aturPosisiDariSlider(val) {
-  targetCamZ = maxCamZ - (Number(val) / 100) * (maxCamZ - minCamZ);
-}
-
-function perbaruiSliderDariKamera() {
-  const slider = document.getElementById('aisleDepthSlider');
-  if (!slider || maxCamZ === minCamZ) return;
-  slider.value = Math.round(((maxCamZ - targetCamZ) / (maxCamZ - minCamZ)) * 100);
-}
-
-function bukaFokusBukuLorong(buku, lokasiRak) {
-  const overlay = document.getElementById('aisleFocusOverlay');
-  if (!overlay) return;
-
-  document.getElementById('focusCatBadge').textContent = buku.kategori;
-  document.getElementById('focusTitleCover').textContent = buku.judul;
-  document.getElementById('focusAuthorCover').textContent = `Oleh: ${buku.penulis}`;
-
-  const statusBadge = document.getElementById('focusStatusBadge');
-  statusBadge.textContent = buku.status;
-  statusBadge.className = `shelf-badge ${buku.status === 'Tersedia' ? 'badge-tersedia' : 'badge-dipinjam'}`;
-
-  document.getElementById('focusBookTitle').textContent = buku.judul;
-  document.getElementById('focusBookCode').textContent = buku.kode;
-  document.getElementById('focusBookAuthor').textContent = buku.penulis;
-  document.getElementById('focusBookCategory').textContent = buku.kategori;
-  document.getElementById('focusBookLocation').textContent = lokasiRak || 'Lorong Utama';
-
-  document.getElementById('btnFocusShow3D').onclick = () => tampilkanDetail(buku.kode);
-  document.getElementById('btnFocusStatus').onclick = () => { tutupFokusLorong(); UbahStatusBuku(buku.kode); };
-  document.getElementById('btnFocusHapus').onclick = () => { tutupFokusLorong(); hapusBuku(buku.kode); };
-
-  overlay.classList.add('active');
-}
-
-function tutupFokusLorong() {
-  const overlay = document.getElementById('aisleFocusOverlay');
-  if (overlay) overlay.classList.remove('active');
-}
-
-function renderPagination(totalPages, currentPage) {
-  const container = document.getElementById('paginationContainer');
-  if (!container) return;
-  container.innerHTML = '';
-  if (totalPages <= 1) return;
-
-  const btnPrev = document.createElement('button');
-  btnPrev.className = 'btn-page';
-  btnPrev.innerHTML = '&laquo; Sebelumnya';
-  btnPrev.disabled = currentPage === 1;
-  btnPrev.onclick = () => { tutupFokusLorong(); ambilDataAPI(currentPage - 1); };
-  container.appendChild(btnPrev);
-
-  for (let i = 1; i <= totalPages; i++) {
-    const btnNum = document.createElement('button');
-    btnNum.className = `btn-page ${i === currentPage ? 'active' : ''}`;
-    btnNum.textContent = `Lorong ${i}`;
-    btnNum.onclick = () => { tutupFokusLorong(); ambilDataAPI(i); };
-    container.appendChild(btnNum);
-  }
-
-  const btnNext = document.createElement('button');
-  btnNext.className = 'btn-page';
-  btnNext.innerHTML = 'Berikutnya &raquo;';
-  btnNext.disabled = currentPage === totalPages;
-  btnNext.onclick = () => { tutupFokusLorong(); ambilDataAPI(currentPage + 1); };
-  container.appendChild(btnNext);
+  renderShowcaseBuku(hasilFilter);
+  renderTabelKelolaBuku(hasilFilter);
 }
 
 // ==========================================
@@ -679,8 +243,7 @@ function toggleBukaBuku(event) {
 function attachFreeRotation3D() {
   const scene = document.getElementById('scene3D');
   const book3D = document.getElementById('modalBook3D');
-  const glow = document.getElementById('modalGlow');
-  if (!scene || !book3D || !glow) return;
+  if (!scene || !book3D) return;
 
   currentRotX = -15;
   currentRotY = -25;
@@ -775,8 +338,7 @@ async function tambahBuku(event) {
       if (res.ok) {
         document.getElementById('formTambahBuku').reset();
         document.getElementById('containerBarisBab').innerHTML = '';
-        tutupFokusLorong();
-        await ambilDataAPI(halamanSaatIni);
+        await ambilDataAPI();
         return;
       }
     } catch (err) { modeOfflineLokal = true; }
@@ -791,8 +353,7 @@ async function tambahBuku(event) {
   simpanStorageLokal();
   document.getElementById('formTambahBuku').reset();
   document.getElementById('containerBarisBab').innerHTML = '';
-  tutupFokusLorong();
-  await ambilDataAPI(1);
+  await ambilDataAPI();
 }
 
 // ==========================================
@@ -868,7 +429,7 @@ async function prosesPinjamBuku(event) {
         tutupModalPinjam();
         document.getElementById('teksSuksesPinjam').innerHTML = `Buku <strong>"${judulBuku}"</strong> dipinjam oleh <strong>${nama}</strong> (<code>${nim}</code>).`;
         document.getElementById('modalSuksesPinjam').classList.add('active');
-        ambilDataAPI(halamanSaatIni); ambilDataPeminjaman(); ambilDataAnggota();
+        ambilDataAPI(); ambilDataPeminjaman(); ambilDataAnggota();
         return;
       }
     } catch (err) { modeOfflineLokal = true; }
@@ -889,7 +450,7 @@ async function prosesPinjamBuku(event) {
   tutupModalPinjam();
   document.getElementById('teksSuksesPinjam').innerHTML = `Buku <strong>"${judulBuku}"</strong> dipinjam oleh <strong>${nama}</strong> (<code>${nim}</code>).`;
   document.getElementById('modalSuksesPinjam').classList.add('active');
-  ambilDataAPI(halamanSaatIni); ambilDataPeminjaman(); ambilDataAnggota();
+  ambilDataAPI(); ambilDataPeminjaman(); ambilDataAnggota();
 }
 
 function tutupModalSuksesPinjam() { document.getElementById('modalSuksesPinjam').classList.remove('active'); }
@@ -954,7 +515,7 @@ async function eksekusiPengembalianAPI() {
   if (!modeOfflineLokal) {
     try {
       const res = await fetch(`${API_PEMINJAMAN_URL}/kembali/${idTransaksiDikembalikan}`, { method: 'PUT' });
-      if (res.ok) { tutupModalPengembalian(); ambilDataPeminjaman(); ambilDataAPI(halamanSaatIni); ambilDataAnggota(); return; }
+      if (res.ok) { tutupModalPengembalian(); ambilDataPeminjaman(); ambilDataAPI(); ambilDataAnggota(); return; }
     } catch (err) { modeOfflineLokal = true; }
   }
   muatStorageLokal();
@@ -966,7 +527,7 @@ async function eksekusiPengembalianAPI() {
     const mhs = dataAnggotaLokal.find(a => a.nim === trx.nim);
     if (mhs && mhs.pinjamanAktif > 0) mhs.pinjamanAktif -= 1;
   }
-  simpanStorageLokal(); tutupModalPengembalian(); ambilDataPeminjaman(); ambilDataAPI(halamanSaatIni); ambilDataAnggota();
+  simpanStorageLokal(); tutupModalPengembalian(); ambilDataPeminjaman(); ambilDataAPI(); ambilDataAnggota();
 }
 
 function hapusBuku(kode) {
@@ -983,12 +544,12 @@ async function eksekusiHapusAPI() {
   if (!modeOfflineLokal) {
     try {
       const res = await fetch(`${API_URL}/${kodeBukuDihapus}`, { method: 'DELETE' });
-      if (res.ok) { tutupModalHapus(); ambilDataAPI(halamanSaatIni); return; }
+      if (res.ok) { tutupModalHapus(); ambilDataAPI(); return; }
     } catch (err) { modeOfflineLokal = true; }
   }
   muatStorageLokal();
   dataBukuLokal = dataBukuLokal.filter(b => b.kode.toUpperCase() !== kodeBukuDihapus.toUpperCase());
-  simpanStorageLokal(); tutupModalHapus(); ambilDataAPI(halamanSaatIni);
+  simpanStorageLokal(); tutupModalHapus(); ambilDataAPI();
 }
 
 // ==========================================
@@ -1000,8 +561,7 @@ function tanganiAutoSuggest() {
   const suggestBox = document.getElementById('suggestBox');
 
   debounceTimer = setTimeout(async () => {
-    tutupFokusLorong();
-    await ambilDataAPI(1);
+    await ambilDataAPI();
     suggestBox.innerHTML = '';
     if (!keyword) { suggestBox.style.display = 'none'; return; }
     const hasilSaran = dataBukuLokal.filter(b => b.judul.toLowerCase().includes(keyword) || b.penulis.toLowerCase().includes(keyword));
@@ -1010,14 +570,14 @@ function tanganiAutoSuggest() {
       hasilSaran.forEach(buku => {
         const li = document.createElement('li');
         li.textContent = `${buku.judul} (${buku.penulis})`;
-        li.onclick = () => { document.getElementById('inputCari').value = buku.judul; suggestBox.style.display = 'none'; ambilDataAPI(1); };
+        li.onclick = () => { document.getElementById('inputCari').value = buku.judul; suggestBox.style.display = 'none'; ambilDataAPI(); };
         suggestBox.appendChild(li);
       });
     } else { suggestBox.style.display = 'none'; }
-  }, 250);
+  }, 200);
 }
 
-function filterBuku() { tutupFokusLorong(); ambilDataAPI(1); }
+function filterBuku() { ambilDataAPI(); }
 
 function bukaTab(event, idSection) {
   event.preventDefault();
@@ -1025,9 +585,11 @@ function bukaTab(event, idSection) {
   document.querySelectorAll('.navbar nav a').forEach(nav => nav.classList.remove('active'));
   document.getElementById(idSection).style.display = 'block';
   event.currentTarget.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
   if (idSection === 'sectionPeminjaman') ambilDataPeminjaman();
   else if (idSection === 'sectionAnggota') ambilDataAnggota();
   else if (idSection === 'sectionKelola') renderTabelKelolaBuku(dataBukuLokal);
+  else if (idSection === 'sectionKatalog') inisialisasiAnimasiScrollBuku();
 }
 
 async function ambilDataAnggota() {
@@ -1105,67 +667,26 @@ async function hapusAnggota(nim, nama) {
   simpanStorageLokal(); ambilDataAnggota();
 }
 
-// ==========================================
-// 7. WEBSOCKET & MICRO-INTERACTIONS
-// ==========================================
-function inisialisasiWebSocket() {
-  try {
-    const socket = new WebSocket('ws://localhost:8080');
-    socket.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      if (data.tipe === 'INFO') return;
-      ambilDataAPI(halamanSaatIni); ambilDataPeminjaman(); ambilDataAnggota();
-    };
-  } catch (e) {}
-}
-
 function inisialisasiMicroInteractions() {
   const navbar = document.querySelector('.navbar');
   window.addEventListener('scroll', () => {
     if (navbar) navbar.classList.toggle('scrolled', window.scrollY > 30);
-  });
-
-  document.querySelectorAll('.spotlight-card').forEach((card) => {
-    card.addEventListener('mousemove', (e) => {
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
-      card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
-    });
-  });
-
-  document.querySelectorAll('.magnetic').forEach((btn) => {
-    btn.addEventListener('mousemove', (e) => {
-      const rect = btn.getBoundingClientRect();
-      const x = e.clientX - rect.left - rect.width / 2;
-      const y = e.clientY - rect.top - rect.height / 2;
-      btn.style.transform = `translate(${x * 0.18}px, ${y * 0.18}px)`;
-    });
-    btn.addEventListener('mouseleave', () => {
-      btn.style.transform = 'translate(0px, 0px)';
-    });
   });
 }
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
-    tutupFokusLorong();
     const book3D = document.getElementById('modalBook3D');
     if (book3D) book3D.classList.remove('is-open');
     isDragging = false;
-  } else if (e.key === 'ArrowUp' && !document.querySelector('.modal-overlay.active')) {
-    gerakKameraLorong(2.5);
-  } else if (e.key === 'ArrowDown' && !document.querySelector('.modal-overlay.active')) {
-    gerakKameraLorong(-2.5);
   }
 });
 
 document.addEventListener('DOMContentLoaded', () => {
   inisialisasiMicroInteractions();
-  inisialisasiLorongThreeJS();
-  ambilDataAPI(1);
+  ambilDataAPI();
   ambilDataAnggota();
-  inisialisasiWebSocket();
 
   const inputNimPinjam = document.getElementById('nimPeminjam');
   if (inputNimPinjam) {

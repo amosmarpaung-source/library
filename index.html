@@ -8,16 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <!-- Engine 3D Three.js r128 -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
 
-  <!-- Navigasi Atas (Responsif untuk HP & Desktop) -->
+  <!-- Navigasi Atas -->
   <header class="navbar">
     <div class="logo">SmartLib Kampus</div>
     <nav>
-      <a href="#" id="navKatalog" class="active" onclick="bukaTab(event, 'sectionKatalog')">Koleksi 3D</a>
+      <a href="#" id="navKatalog" class="active" onclick="bukaTab(event, 'sectionKatalog')">Koleksi Buku</a>
       <a href="#" id="navKelola" onclick="bukaTab(event, 'sectionKelola')">Kelola & Cari</a>
       <a href="#" id="navPeminjaman" onclick="bukaTab(event, 'sectionPeminjaman')">Peminjaman</a>
       <a href="#" id="navAnggota" onclick="bukaTab(event, 'sectionAnggota')">Anggota</a>
@@ -25,93 +23,22 @@
   </header>
 
   <main class="container">
-    <!-- TAB 1: HALAMAN UTAMA PENGUNJUNG (SHOWCASE 1 PER 1 + LORONG 3D) -->
+    <!-- TAB 1: HALAMAN UTAMA (SHOWCASE COVER BUKU + ANIMASI SCROLL SMOOTH) -->
     <div id="sectionKatalog" class="tab-content">
-      <!-- Showcase Scroll Buku 1 per 1 -->
       <section class="showcase-section luxury-card">
         <div class="section-heading-row">
           <div>
             <h2>Jelajahi Koleksi Buku</h2>
-            <p class="section-subtitle">Geser ke samping atau scroll untuk melihat buku satu per satu.</p>
+            <p class="section-subtitle">Scroll ke bawah untuk melihat koleksi buku dengan animasi halus.</p>
           </div>
           <span id="counterShowcase" class="counter-buku-3d">Memuat...</span>
         </div>
 
         <div id="bookShowcaseTrack" class="book-showcase-track"></div>
-
-        <div class="showcase-controls">
-          <button type="button" class="btn-page" onclick="geserShowcase(-1)">&laquo; Sebelumnya</button>
-          <span class="coverflow-hint">Geser kartu untuk melihat buku berikutnya</span>
-          <button type="button" class="btn-page" onclick="geserShowcase(1)">Berikutnya &raquo;</button>
-        </div>
-      </section>
-
-      <!-- Lorong Rak Koleksi 3D Three.js -->
-      <section class="catalog-section luxury-card">
-        <div class="section-heading-row" style="padding: 0.35rem 0.5rem 0.2rem;">
-          <div>
-            <h3 style="margin-bottom: 0;">🏛️ Lorong Rak Koleksi 3D</h3>
-            <p class="section-subtitle">Masuk ke lorong rak dan ketuk buku untuk melihat detail.</p>
-          </div>
-          <span id="counterBuku3D" class="counter-buku-3d">Memuat lorong...</span>
-        </div>
-
-        <div id="aisle3DContainer" class="aisle-3d-container">
-          <canvas id="library3DCanvas"></canvas>
-
-          <!-- Tooltip Hover Buku -->
-          <div id="hoverBookHUD" class="hover-book-hud" style="display: none;"></div>
-
-          <!-- Slider Navigasi Lorong -->
-          <div class="aisle-hud-controls">
-            <button type="button" class="btn-page" onclick="gerakKameraLorong(-3)">&laquo; Mundur</button>
-            <input type="range" id="aisleDepthSlider" min="0" max="100" value="0" oninput="aturPosisiDariSlider(this.value)">
-            <button type="button" class="btn-page" onclick="gerakKameraLorong(3)">Maju &raquo;</button>
-          </div>
-
-          <!-- Overlay Fokus Buku Melayang -->
-          <div id="aisleFocusOverlay" class="aisle-focus-overlay">
-            <button type="button" class="btn-close-focus" onclick="tutupFokusLorong()">&times; Kembali ke Lorong</button>
-            <div class="focus-stage-grid">
-              <div class="focus-book-preview">
-                <div class="mini-3d-book-card">
-                  <div class="mini-book-front">
-                    <span id="focusCatBadge" class="shelf-book-cat">KATEGORI</span>
-                    <h3 id="focusTitleCover">Judul Buku</h3>
-                    <div>
-                      <p id="focusAuthorCover">Oleh: Penulis</p>
-                      <small class="mini-brand">SMARTLIB COLLECTION</small>
-                    </div>
-                  </div>
-                  <div class="mini-book-spine"></div>
-                  <div class="mini-book-pages"></div>
-                </div>
-              </div>
-
-              <div class="focus-book-details">
-                <span id="focusStatusBadge" class="shelf-badge badge-tersedia">Tersedia</span>
-                <h2 id="focusBookTitle">Judul Buku</h2>
-                <div class="focus-meta-list">
-                  <div><strong>Kode Buku:</strong> <code id="focusBookCode">BK-001</code></div>
-                  <div><strong>Penulis:</strong> <span id="focusBookAuthor">-</span></div>
-                  <div><strong>Kategori:</strong> <span id="focusBookCategory">-</span></div>
-                  <div><strong>Lokasi Rak:</strong> <span id="focusBookLocation">-</span></div>
-                </div>
-                <div class="focus-action-buttons">
-                  <button type="button" id="btnFocusShow3D" class="btn-action btn-show">🔄 Show 3D 360°</button>
-                  <button type="button" id="btnFocusStatus" class="btn-action btn-status">📌 Pinjam / Status</button>
-                  <button type="button" id="btnFocusHapus" class="btn-action btn-hapus">🗑 Hapus</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div id="paginationContainer" class="pagination-container"></div>
       </section>
     </div>
 
-    <!-- TAB 2: KELOLA & CARI BUKU (TERPISAH DARI LORONG 3D) -->
+    <!-- TAB 2: KELOLA & CARI BUKU -->
     <div id="sectionKelola" class="tab-content" style="display: none;">
       <section class="search-section luxury-card">
         <div class="section-heading-row">
@@ -146,7 +73,6 @@
           </select>
           <button type="submit" class="btn-primary magnetic">Tambah ke Katalog</button>
 
-          <!-- Builder Daftar Isi Interaktif -->
           <div class="toc-builder-box">
             <div class="toc-builder-header">
               <span>📑 <strong>Daftar Isi Buku</strong> <small>(Opsional — kosongkan jika ingin otomatis)</small></span>
@@ -160,7 +86,6 @@
         </form>
       </section>
 
-      <!-- Tabel Ringkas Daftar Buku untuk Kelola Cepat -->
       <section class="table-section luxury-card">
         <div class="table-header-box">
           <h2>Daftar Koleksi Saat Ini</h2>
