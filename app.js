@@ -1,4 +1,4 @@
-// app.js - SmartLib Kampus 3D (Luxury Obsidian Edition + Showcase 1 per 1 + Hybrid Mode)
+// app.js - SmartLib Kampus 3D (Luxury Obsidian Edition + Vertical Scroll Reveal + Hybrid Mode)
 
 const API_URL = 'http://localhost:8080/api/buku';
 const API_PEMINJAMAN_URL = 'http://localhost:8080/api/peminjaman';
@@ -51,6 +51,7 @@ let isDragging = false;
 let startMouseX, startMouseY;
 let currentRotX = -15;
 let currentRotY = -25;
+let observerBuku = null;
 
 // ==========================================
 // 0. HELPER PENYIMPANAN LOKAL
@@ -81,7 +82,7 @@ function simpanStorageLokal() {
 }
 
 // ==========================================
-// 1. SHOWCASE 1 PER 1 & TABEL KELOLA
+// 1. SHOWCASE VERTIKAL & ANIMASI SCROLL
 // ==========================================
 function renderShowcaseBuku(data) {
   const track = document.getElementById('bookShowcaseTrack');
@@ -116,6 +117,29 @@ function renderShowcaseBuku(data) {
       </article>
     `;
   }).join('');
+
+  inisialisasiAnimasiScrollBuku();
+}
+
+function inisialisasiAnimasiScrollBuku() {
+  const cards = document.querySelectorAll('.showcase-card');
+  if (!cards.length) return;
+
+  if (observerBuku) observerBuku.disconnect();
+
+  observerBuku = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+      } else {
+        entry.target.classList.remove('is-visible');
+      }
+    });
+  }, {
+    threshold: 0.15
+  });
+
+  cards.forEach((card) => observerBuku.observe(card));
 }
 
 function geserShowcase(arah) {

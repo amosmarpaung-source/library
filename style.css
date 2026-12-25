@@ -126,28 +126,19 @@ h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 1r
 .section-subtitle { font-size: 0.88rem; color: var(--muted); margin-top: 0.2rem; }
 
 /* ==========================================
-   SHOWCASE BUKU 1 PER 1 (SCROLL SNAP)
+   SHOWCASE VERTIKAL MENGIKUTI SCROLL
    ========================================== */
 .book-showcase-track {
   display: flex;
-  gap: 1.15rem;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  padding: 0.5rem 0.25rem 1.25rem;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(212, 175, 55, 0.45) transparent;
-}
-
-.book-showcase-track::-webkit-scrollbar { height: 6px; }
-.book-showcase-track::-webkit-scrollbar-thumb {
-  background: rgba(212, 175, 55, 0.45);
-  border-radius: 999px;
+  flex-direction: column;
+  gap: 1.25rem;
+  overflow-x: visible;
+  padding: 0.5rem 0 1rem;
 }
 
 .showcase-card {
-  flex: 0 0 280px;
-  scroll-snap-align: center;
+  width: 100%;
+  flex: none;
   background: linear-gradient(155deg, #18181b 0%, #0d0d10 70%, #211c11 100%);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
@@ -157,11 +148,21 @@ h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 1r
   justify-content: space-between;
   gap: 1rem;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
-  transition: transform 0.25s ease, border-color 0.25s ease;
+  /* Animasi awal sebelum masuk ke layar */
+  opacity: 0;
+  transform: translateY(38px) scale(0.95);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.25s ease;
+}
+
+/* Saat kartu masuk ke layar ketika di-scroll */
+.showcase-card.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
 }
 
 .showcase-card:hover {
-  transform: translateY(-4px);
   border-color: rgba(212, 175, 55, 0.55);
 }
 
@@ -199,11 +200,7 @@ h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 1r
 }
 
 .showcase-controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
+  display: none;
 }
 
 /* ==========================================
@@ -333,15 +330,31 @@ input:-webkit-autofill:focus {
   z-index: 15;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: rgba(17, 17, 20, 0.88);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
-  padding: 0.5rem 0.9rem;
+  padding: 0.45rem 0.65rem;
   border-radius: 999px;
-  width: min(92%, 520px);
+  width: 94%;
+  max-width: 520px;
+  box-sizing: border-box;
 }
-.aisle-hud-controls input[type="range"] { padding: 0; height: 5px; accent-color: var(--gold); }
+
+.aisle-hud-controls .btn-page {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.aisle-hud-controls input[type="range"] {
+  padding: 0;
+  height: 5px;
+  accent-color: var(--gold);
+  min-width: 0;
+  flex: 1;
+}
 
 /* Overlay Fokus Buku */
 .aisle-focus-overlay {
@@ -543,8 +556,6 @@ input:-webkit-autofill:focus {
   .navbar { flex-direction: column; gap: 0.7rem; padding: 0.85rem 1rem; }
   .navbar nav { flex-wrap: wrap; justify-content: center; gap: 0.4rem; width: 100%; }
   .navbar nav a { margin: 0; font-size: 0.8rem; padding: 0.42rem 0.75rem; white-space: nowrap; }
-  .showcase-card { flex: 0 0 85%; }
-  .showcase-controls .coverflow-hint { display: none; }
   .aisle-3d-container { height: 430px; }
   .focus-stage-grid { grid-template-columns: 1fr; text-align: center; }
   .focus-action-buttons { justify-content: center; }
